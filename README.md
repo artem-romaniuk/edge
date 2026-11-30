@@ -17,7 +17,8 @@ cp .env.example .env && chmod 600 .env   # ACME_EMAIL and each application's dom
 | `Caddyfile` | The global block, the `(access_log)` snippet and `import sites/*.caddy` |
 | `sites/cloche.caddy` | Cloche's host names and routes |
 | `sites/ledger.caddy` | Ledger's host names (`ledgercloud.bid`, `app.`) and routes |
-| `.env.example` | `ACME_EMAIL`, `CLOCHE_DOMAIN` and `LEDGER_DOMAIN` |
+| `sites/trustgate.caddy` | TrustGate's host name (`trustgate.com.ua`): the shared Zitadel and its Login UI |
+| `.env.example` | `ACME_EMAIL`, `CLOCHE_DOMAIN`, `LEDGER_DOMAIN` and `TRUSTGATE_DOMAIN` |
 | `scripts/up.sh` | Creates missing networks, pulls, starts, validates and reloads Caddy |
 
 ## What runs
@@ -27,17 +28,20 @@ cp .env.example .env && chmod 600 .env   # ACME_EMAIL and each application's dom
                                   │
                            caddy (project edge) ── TLS (Let's Encrypt), HTTP→HTTPS
                                   │
-                 ┌────────────────┴──────────── one external network per application
-            cloche_edge                                         ledger_edge
-                 │                                                   │
-   cloche-web · cloche-zitadel · cloche-zitadel-login · cloche-seq   ledger-web
-   api, billing ── resolve auth.<CLOCHE_DOMAIN>                      api ── resolves auth.<CLOCHE_DOMAIN>
-                   to caddy through a network alias                         to caddy the same way
+          ┌───────────────────────┼────────────────────────────┐
+     cloche_edge            trustgate_edge                 ledger_edge
+          │                       │                            │
+ cloche-web · cloche-seq   trustgate-zitadel                ledger-web
+                           trustgate-zitadel-login
+
+ One external network per application. Cloche's api and billing, and Ledger's api, resolve
+ <TRUSTGATE_DOMAIN> to caddy through a network alias on their own network.
 ```
 
 ## Documentation
 
 English and Ukrainian, identical structure: **[`docs/en/index.md`](docs/en/index.md)** ·
 **[`docs/uk/index.md`](docs/uk/index.md)**. The source tree carries no explanatory comments; every
-rationale lives there. Cloche's own routes (`app.`, `auth.`, `logs.`) are described in
-[`deploy/docs/en/04-edge/index.md`](../deploy/docs/en/04-edge/index.md).
+rationale lives there. Cloche's own routes (`app.`, `logs.`) are described in
+[`deploy/docs/en/04-edge/index.md`](../deploy/docs/en/04-edge/index.md); TrustGate's identity service
+in [`trustgate/docs/en/index.md`](../trustgate/docs/en/index.md).

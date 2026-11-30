@@ -17,6 +17,7 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in edge/.env}
       CLOCHE_DOMAIN: ${CLOCHE_DOMAIN:?set CLOCHE_DOMAIN in edge/.env}
       LEDGER_DOMAIN: ${LEDGER_DOMAIN:?set LEDGER_DOMAIN in edge/.env}
+      TRUSTGATE_DOMAIN: ${TRUSTGATE_DOMAIN:?set TRUSTGATE_DOMAIN in edge/.env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./sites:/etc/caddy/sites:ro
@@ -25,10 +26,11 @@ services:
     networks:
       cloche:
         aliases:
-          - auth.${CLOCHE_DOMAIN}
+          - ${TRUSTGATE_DOMAIN}
       ledger:
         aliases:
-          - auth.${CLOCHE_DOMAIN}
+          - ${TRUSTGATE_DOMAIN}
+      trustgate:
 
 networks:
   cloche:
@@ -37,6 +39,9 @@ networks:
   ledger:
     external: true
     name: ledger_edge
+  trustgate:
+    external: true
+    name: trustgate_edge
 
 volumes:
   caddy_data:

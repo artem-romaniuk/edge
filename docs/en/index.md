@@ -45,9 +45,11 @@ Domains come from the environment: `{$CLOCHE_DOMAIN}` is Caddy's environment-var
 resolved at start-up, and `docker-compose.yml` passes each variable from `.env` into the container.
 Both `Caddyfile` and `sites/` are mounted read-only.
 
-What each Cloche host does and why — `app.`, `auth.` with its h2c hop to Zitadel, `logs.` with
-Seq's ingestion paths cut off — is documented with the rest of Cloche, in
-[Caddy and TLS](../../../deploy/docs/en/04-edge/index.md).
+What each Cloche host does and why — `app.`, and `logs.` with Seq's ingestion paths cut off — is
+documented with the rest of Cloche, in [Caddy and TLS](../../../deploy/docs/en/04-edge/index.md).
+`sites/trustgate.caddy` — the shared Zitadel on `{$TRUSTGATE_DOMAIN}`, `/` and `/ui/v2/login*` to the
+Login UI, everything else to Zitadel over `h2c://` because its APIs speak gRPC — is documented with
+TrustGate, in [Design](../../../trustgate/docs/en/design.md#4-how-the-pieces-fit).
 
 ---
 
@@ -56,37 +58,48 @@ Seq's ingestion paths cut off — is documented with the rest of Cloche, in
 1. **One external bridge network per application, named `<app>_edge`.** Neither side owns it:
    `scripts/up.sh` creates every external network listed in `docker-compose.yml` that does not exist
    yet, and the application's deploy script does the same for its own (`deploy/scripts/deploy.sh`
-   creates `cloche_edge`).
+   creates `cloche_edge`, `trustgate/scripts/deploy.sh` creates `trustgate_edge`).
 2. **The application attaches only what needs it**: the services Caddy proxies to, and the services
-   that must reach one of the application's public names through Caddy. Databases and internal
-   services stay on the application's private networks.
-3. **Every upstream gets a unique network alias, `<app>-<service>`** (`cloche-web`, `cloche-zitadel`,
-   `cloche-zitadel-login`, `cloche-seq`), and the site file uses only those. Caddy sits on several
-   applications' networks at once; if two of them both have a service called `web`, the bare name
-   resolves to whichever Docker's DNS returns first.
+   that must reach a public name — its own, or TrustGate's issuer — through Caddy. Databases and
+   internal services stay on the application's private networks.
+3. **Every upstream gets a unique network alias, `<app>-<service>`** (`cloche-web`, `cloche-seq`,
+   `trustgate-zitadel`, `trustgate-zitadel-login`), and the site file uses only those. Caddy sits on
+   several applications' networks at once; if two of them both have a service called `web`, the bare
+   name resolves to whichever Docker's DNS returns first.
 4. **The application publishes no ports.** Caddy is its only way in.
 5. **Applications cannot reach each other.** Each `<app>_edge` network joins Caddy to one
    application only; only Caddy is on more than one.
 
-Caddy's attachments to `cloche_edge` and `ledger_edge` both carry the alias `auth.${CLOCHE_DOMAIN}`:
-Ledger signs in through Cloche's Zitadel too. When Cloche's `api` or `billing`, or Ledger's `api`,
-resolves `auth.<domain>` to fetch Zitadel's JWKS, it gets Caddy's container address, so the call goes
-through the same TLS and routing as a browser's but never leaves the host. Neither stack depends on
-the provider supporting hairpin NAT. Remove the aliases if Zitadel ever moves to another machine.
+### The issuer alias
+
+Identity is its own application, TrustGate, on its own network `trustgate_edge` — and no product is
+on that network. A product reaches the issuer the way a browser does, by its public name, through
+Caddy. Caddy's attachments to `cloche_edge` and `ledger_edge` therefore both carry the alias
+`${TRUSTGATE_DOMAIN}`: when Cloche's `api` or `billing`, or Ledger's `api`, resolves
+`trustgate.com.ua` to fetch the JWKS or call Zitadel's API, it gets Caddy's container address, so
+the call goes through the same TLS and routing as a browser's but never leaves the host. Neither
+stack depends on the provider supporting hairpin NAT.
+
+Every product on this server that signs in through TrustGate needs the same alias on **its own**
+network — a Docker alias is per network, and its services see only that one. Remove the aliases if
+TrustGate ever moves to another machine; products then reach the name over the internet.
+See [Onboarding a product §8](../../../trustgate/docs/en/products.md#8-the-edge-alias).
 
 ### Applications on this proxy
 
 | Application | Site file | Network | Host names | Upstreams |
 |-------------|-----------|---------|------------|-----------|
-| Cloche | `sites/cloche.caddy` | `cloche_edge` | `{$CLOCHE_DOMAIN}`, `app.`, `auth.`, `logs.` | `cloche-web`, `cloche-zitadel`, `cloche-zitadel-login`, `cloche-seq` |
+| Cloche | `sites/cloche.caddy` | `cloche_edge` | `{$CLOCHE_DOMAIN}`, `app.`, `logs.` | `cloche-web`, `cloche-seq` |
+| TrustGate | `sites/trustgate.caddy` | `trustgate_edge` | `{$TRUSTGATE_DOMAIN}` | `trustgate-zitadel`, `trustgate-zitadel-login` |
 | Ledger | `sites/ledger.caddy` | `ledger_edge` | `{$LEDGER_DOMAIN}`, `app.` | `ledger-web` |
 
-Ledger is laid out like Cloche without its own identity provider and logs: one nginx container,
-`web`, serves the SPA with its `/api` proxy on every host name. Its compose file owes this proxy the
-external network `ledger_edge`, created by its deploy script if missing, the alias `ledger-web` on
-`web`, and its `api` on `ledger_edge` without an alias, only to resolve `auth.${CLOCHE_DOMAIN}` to
-Caddy. Until that stack runs, Caddy answers `502` on Ledger's names; the certificates are issued as
-soon as their DNS records point here.
+Ledger is laid out like Cloche without logs: one nginx container, `web`, serves the SPA with its
+`/api` proxy on every host name. Its compose file owes this proxy the external network
+`ledger_edge`, created by its deploy script if missing, the alias `ledger-web` on `web`, and its
+`api` on `ledger_edge` without an alias, only to resolve `${TRUSTGATE_DOMAIN}` to Caddy — Ledger
+signs in through TrustGate, in an organization of its own (see [the issuer alias](#the-issuer-alias)).
+Until that stack runs, Caddy answers `502` on Ledger's names; the certificates are issued as soon as
+their DNS records point here.
 
 ---
 
@@ -95,8 +108,9 @@ soon as their DNS records point here.
 | Variable | | |
 |----------|--|--|
 | `ACME_EMAIL` | required | The Let's Encrypt account address: expiry warnings and account notices go there |
-| `CLOCHE_DOMAIN` | required | Cloche's registered domain. **Must equal `DOMAIN` in `deploy/.env`** — Cloche builds its URLs, CORS origins and Zitadel issuer from that one, and Caddy serves this one |
+| `CLOCHE_DOMAIN` | required | Cloche's registered domain. **Must equal `DOMAIN` in `deploy/.env`** — Cloche builds its URLs and CORS origins from that one, and Caddy serves this one |
 | `LEDGER_DOMAIN` | required | Ledger's registered domain, `ledgercloud.bid`. Must equal the domain Ledger's own deploy is configured with |
+| `TRUSTGATE_DOMAIN` | required | The identity service's domain, `trustgate.com.ua`: served by `sites/trustgate.caddy` and used as the issuer alias. **Must equal `TRUSTGATE_DOMAIN` in `trustgate/.env`** and the issuer every product is configured with (Cloche: `AUTH_DOMAIN` in `deploy/.env`). A mismatch shows as a certificate for the wrong name and products that cannot reach the issuer |
 
 `chmod 600 .env`. It holds no secrets today, but it is gitignored like every other `.env`.
 
@@ -194,8 +208,9 @@ traffic never enters Cloche's Seq. Caddy's other lines — certificate issuance,
 are shipped whole, for every domain. See Cloche's
 [Logs](../../../deploy/docs/en/07-operations/index.md#4-logs).
 
-Ledger has no log server of its own: its requests are in this Caddy's access log, read with
-`docker compose logs caddy` here.
+Ledger and TrustGate have no log server of their own: their requests are in this Caddy's access
+log, read with `docker compose logs caddy` here. Zitadel's own logs are read in `trustgate/` with
+`docker compose logs zitadel`.
 
 ---
 
@@ -221,3 +236,4 @@ over — acceptable while Cloche is not launched.
 | `502 Bad Gateway` | The upstream is not on the application's `<app>_edge` network, or its alias differs from the one in `sites/<app>.caddy`. `docker network inspect cloche_edge` lists the members and their aliases |
 | `network cloche_edge declared as external, but could not be found` | The network does not exist yet. `./scripts/up.sh` or the application's deploy script creates it |
 | `port is already allocated` on 80/443 | Something else holds the ports — usually the old Caddy from `deploy/`; see §8 |
+| A product's API cannot reach `TRUSTGATE_DOMAIN` from inside its container | The `${TRUSTGATE_DOMAIN}` alias is missing on Caddy's attachment to that product's network, or the calling service is not on it; see [the issuer alias](#the-issuer-alias) |

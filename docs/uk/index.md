@@ -45,9 +45,11 @@ import sites/*.caddy
 розв'язується на старті, а `docker-compose.yml` передає кожну змінну з `.env` у контейнер.
 `Caddyfile` і `sites/` змонтовані лише для читання.
 
-Що робить кожен хост Cloche і чому — `app.`, `auth.` з його h2c-переходом до Zitadel, `logs.` з
-відрізаними шляхами інжесту Seq — описано разом з рештою Cloche, у
-[Caddy і TLS](../../../deploy/docs/uk/04-edge/index.md).
+Що робить кожен хост Cloche і чому — `app.` і `logs.` з відрізаними шляхами інжесту Seq — описано
+разом з рештою Cloche, у [Caddy і TLS](../../../deploy/docs/uk/04-edge/index.md).
+`sites/trustgate.caddy` — спільний Zitadel на `{$TRUSTGATE_DOMAIN}`: `/` і `/ui/v2/login*` до Login
+UI, усе інше до Zitadel через `h2c://`, бо його API говорять gRPC, — описано разом із TrustGate, у
+[Дизайні](../../../trustgate/docs/uk/design.md#4-як-складені-частини).
 
 ---
 
@@ -56,38 +58,47 @@ import sites/*.caddy
 1. **Одна зовнішня bridge-мережа на додаток, з іменем `<app>_edge`.** Жодна сторона нею не володіє:
    `scripts/up.sh` створює кожну зовнішню мережу з `docker-compose.yml`, якої ще немає, а
    деплой-скрипт додатка робить те саме для своєї (`deploy/scripts/deploy.sh` створює
-   `cloche_edge`).
+   `cloche_edge`, `trustgate/scripts/deploy.sh` — `trustgate_edge`).
 2. **Додаток під'єднує лише те, що цього потребує**: сервіси, до яких проксує Caddy, і сервіси, яким
-   треба звертатися до одного з публічних імен додатка через Caddy. Бази даних і внутрішні сервіси
-   лишаються в приватних мережах додатка.
+   треба звертатися до публічного імені — власного чи issuer TrustGate — через Caddy. Бази даних і
+   внутрішні сервіси лишаються в приватних мережах додатка.
 3. **Кожен upstream отримує унікальний мережевий аліас `<app>-<service>`** (`cloche-web`,
-   `cloche-zitadel`, `cloche-zitadel-login`, `cloche-seq`), і файл сайту використовує лише їх.
+   `cloche-seq`, `trustgate-zitadel`, `trustgate-zitadel-login`), і файл сайту використовує лише їх.
    Caddy сидить у мережах кількох додатків одночасно; якщо у двох із них є сервіс `web`, голе ім'я
    розв'яжеться в той, який DNS Docker поверне першим.
 4. **Додаток не публікує портів.** Caddy — єдиний вхід до нього.
 5. **Додатки не бачать одне одного.** Кожна мережа `<app>_edge` з'єднує Caddy лише з одним
    додатком; у кількох мережах одночасно сидить тільки Caddy.
 
-Під'єднання Caddy і до `cloche_edge`, і до `ledger_edge` несуть аліас `auth.${CLOCHE_DOMAIN}`: Ledger
-теж входить через Zitadel Cloche. Коли `api` чи `billing` Cloche або `api` Ledger розв'язують
-`auth.<домен>`, щоб отримати JWKS Zitadel, вони отримують адресу контейнера Caddy, тож виклик
-проходить той самий TLS і маршрутизацію, що й браузерний, але не покидає хост. Жоден стек не
-залежить від того, чи підтримує провайдер hairpin NAT. Приберіть аліаси, якщо Zitadel колись
-переїде на іншу машину.
+### Аліас issuer
+
+Ідентичність — окремий додаток, TrustGate, у власній мережі `trustgate_edge`, і жоден продукт у цій
+мережі не сидить. Продукт звертається до issuer так само, як браузер, — за публічним ім'ям, через
+Caddy. Тому під'єднання Caddy і до `cloche_edge`, і до `ledger_edge` несуть аліас
+`${TRUSTGATE_DOMAIN}`: коли `api` чи `billing` Cloche або `api` Ledger розв'язують
+`trustgate.com.ua`, щоб отримати JWKS чи викликати API Zitadel, вони отримують адресу контейнера
+Caddy, тож виклик проходить той самий TLS і маршрутизацію, що й браузерний, але не покидає хост.
+Жоден стек не залежить від того, чи підтримує провайдер hairpin NAT.
+
+Кожному продукту на цьому сервері, що входить через TrustGate, потрібен такий самий аліас у **його
+власній** мережі — аліас Docker діє в межах мережі, а сервіси продукту бачать лише її. Приберіть
+аліаси, якщо TrustGate колись переїде на іншу машину; тоді продукти звертатимуться до імені через
+інтернет. Див. [Підключення продукту §8](../../../trustgate/docs/uk/products.md#8-аліас-в-edge).
 
 ### Додатки за цим проксі
 
 | Додаток | Файл сайту | Мережа | Імена хостів | Upstream-и |
 |---------|------------|--------|--------------|------------|
-| Cloche | `sites/cloche.caddy` | `cloche_edge` | `{$CLOCHE_DOMAIN}`, `app.`, `auth.`, `logs.` | `cloche-web`, `cloche-zitadel`, `cloche-zitadel-login`, `cloche-seq` |
+| Cloche | `sites/cloche.caddy` | `cloche_edge` | `{$CLOCHE_DOMAIN}`, `app.`, `logs.` | `cloche-web`, `cloche-seq` |
+| TrustGate | `sites/trustgate.caddy` | `trustgate_edge` | `{$TRUSTGATE_DOMAIN}` | `trustgate-zitadel`, `trustgate-zitadel-login` |
 | Ledger | `sites/ledger.caddy` | `ledger_edge` | `{$LEDGER_DOMAIN}`, `app.` | `ledger-web` |
 
-Ledger влаштований як Cloche, але без власного провайдера ідентичності й логів: один
-nginx-контейнер `web` віддає SPA з проксі `/api` на кожному імені хоста. Його compose-файл винен
-цьому проксі зовнішню мережу `ledger_edge`, яку його деплой-скрипт створює, якщо її немає, аліас
-`ledger-web` на `web` і свій `api` в `ledger_edge` без аліасу — лише щоб розв'язувати
-`auth.${CLOCHE_DOMAIN}` у Caddy. Поки цей стек не запущено, Caddy відповідає `502` на іменах
-Ledger; сертифікати буде видано, щойно їхні DNS-записи вкажуть сюди.
+Ledger влаштований як Cloche, але без логів: один nginx-контейнер `web` віддає SPA з проксі `/api`
+на кожному імені хоста. Його compose-файл винен цьому проксі зовнішню мережу `ledger_edge`, яку його
+деплой-скрипт створює, якщо її немає, аліас `ledger-web` на `web` і свій `api` в `ledger_edge` без
+аліасу — лише щоб розв'язувати `${TRUSTGATE_DOMAIN}` у Caddy: Ledger входить через TrustGate, у
+власній організації (див. [аліас issuer](#аліас-issuer)). Поки цей стек не запущено, Caddy
+відповідає `502` на іменах Ledger; сертифікати буде видано, щойно їхні DNS-записи вкажуть сюди.
 
 ---
 
@@ -96,8 +107,9 @@ Ledger; сертифікати буде видано, щойно їхні DNS-з
 | Змінна | | |
 |--------|--|--|
 | `ACME_EMAIL` | обов'язкова | Адреса акаунта Let's Encrypt: туди приходять попередження про закінчення терміну і повідомлення акаунта |
-| `CLOCHE_DOMAIN` | обов'язкова | Зареєстрований домен Cloche. **Має дорівнювати `DOMAIN` у `deploy/.env`** — Cloche будує з того свої URL, CORS-origin і issuer Zitadel, а Caddy обслуговує цей |
+| `CLOCHE_DOMAIN` | обов'язкова | Зареєстрований домен Cloche. **Має дорівнювати `DOMAIN` у `deploy/.env`** — Cloche будує з того свої URL і CORS-origin, а Caddy обслуговує цей |
 | `LEDGER_DOMAIN` | обов'язкова | Зареєстрований домен Ledger, `ledgercloud.bid`. Має дорівнювати домену, з яким налаштовано деплой самого Ledger |
+| `TRUSTGATE_DOMAIN` | обов'язкова | Домен сервісу ідентичності, `trustgate.com.ua`: його обслуговує `sites/trustgate.caddy`, і він же — аліас issuer. **Має дорівнювати `TRUSTGATE_DOMAIN` у `trustgate/.env`** і issuer, з яким налаштовано кожен продукт (Cloche: `AUTH_DOMAIN` у `deploy/.env`). Розбіжність виглядає як сертифікат на хибне ім'я і продукти, що не дістаються issuer |
 
 `chmod 600 .env`. Секретів у ньому поки немає, але він у gitignore, як і кожен інший `.env`.
 
@@ -194,8 +206,9 @@ docker compose exec caddy caddy reload  --config /etc/caddy/Caddyfile
 помилки — відправляються повністю, для всіх доменів. Див. [Логи](../../../deploy/docs/uk/07-operations/index.md#4-логи)
 Cloche.
 
-Власного сервера логів у Ledger немає: його запити є в access-лозі цього Caddy, їх читають через
-`docker compose logs caddy` тут.
+Власного сервера логів у Ledger і TrustGate немає: їхні запити є в access-лозі цього Caddy, їх
+читають через `docker compose logs caddy` тут. Власні логи Zitadel читають у `trustgate/` через
+`docker compose logs zitadel`.
 
 ---
 
@@ -221,3 +234,4 @@ docker volume rm cloche_caddy_data cloche_caddy_config
 | `502 Bad Gateway` | Upstream не в мережі `<app>_edge` свого додатка, або його аліас відрізняється від того, що в `sites/<app>.caddy`. `docker network inspect cloche_edge` показує учасників і їхні аліаси |
 | `network cloche_edge declared as external, but could not be found` | Мережі ще немає. Її створює `./scripts/up.sh` або деплой-скрипт додатка |
 | `port is already allocated` на 80/443 | Порти тримає щось інше — зазвичай старий Caddy з `deploy/`; див. §8 |
+| API продукту не дістається `TRUSTGATE_DOMAIN` зсередини свого контейнера | На під'єднанні Caddy до мережі цього продукту немає аліасу `${TRUSTGATE_DOMAIN}`, або сервіс, що викликає, не в ній; див. [аліас issuer](#аліас-issuer) |

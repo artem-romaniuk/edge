@@ -1,0 +1,22 @@
+{$TRUSTGATE_DOMAIN} {
+	import access_log
+	encode zstd gzip
+
+	@root path /
+	handle @root {
+		rewrite * /ui/v2/login/
+		reverse_proxy trustgate-zitadel-login:3000
+	}
+
+	handle /ui/v2/login* {
+		reverse_proxy trustgate-zitadel-login:3000
+	}
+
+	handle_path /api/* {
+		reverse_proxy h2c://trustgate-zitadel:8080
+	}
+
+	handle {
+		reverse_proxy h2c://trustgate-zitadel:8080
+	}
+}
