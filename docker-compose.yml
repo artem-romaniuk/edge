@@ -18,6 +18,7 @@ services:
       CLOCHE_DOMAIN: ${CLOCHE_DOMAIN:?set CLOCHE_DOMAIN in edge/.env}
       LEDGER_DOMAIN: ${LEDGER_DOMAIN:?set LEDGER_DOMAIN in edge/.env}
       TRUSTGATE_DOMAIN: ${TRUSTGATE_DOMAIN:?set TRUSTGATE_DOMAIN in edge/.env}
+      HOMEASSISTANT_DOMAIN: ${HOMEASSISTANT_DOMAIN:?set HOMEASSISTANT_DOMAIN in edge/.env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./sites:/etc/caddy/sites:ro
@@ -31,6 +32,7 @@ services:
         aliases:
           - ${TRUSTGATE_DOMAIN}
       trustgate:
+      homeassistant:
 
 networks:
   cloche:
@@ -42,6 +44,9 @@ networks:
   trustgate:
     external: true
     name: trustgate_edge
+  homeassistant:
+    external: true
+    name: homeassistant_edge
 
 volumes:
   caddy_data:
