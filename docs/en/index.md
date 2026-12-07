@@ -92,6 +92,7 @@ See [Onboarding a product §8](../../../trustgate/docs/en/products.md#8-the-edge
 | Cloche | `sites/cloche.caddy` | `cloche_edge` | `{$CLOCHE_DOMAIN}`, `app.`, `logs.` | `cloche-web`, `cloche-seq` |
 | TrustGate | `sites/trustgate.caddy` | `trustgate_edge` | `{$TRUSTGATE_DOMAIN}` | `trustgate-zitadel`, `trustgate-zitadel-login` |
 | Ledger | `sites/ledger.caddy` | `ledger_edge` | `{$LEDGER_DOMAIN}`, `app.` | `ledger-web` |
+| Home Assistant | `sites/homeassistant.caddy` | `homeassistant_edge` | `{$HOMEASSISTANT_DOMAIN}` | `homeassistant-core` |
 
 Ledger is laid out like Cloche without logs: one nginx container, `web`, serves the SPA with its
 `/api` proxy on every host name. Its compose file owes this proxy the external network
@@ -100,6 +101,11 @@ Ledger is laid out like Cloche without logs: one nginx container, `web`, serves 
 signs in through TrustGate, in an organization of its own (see [the issuer alias](#the-issuer-alias)).
 Until that stack runs, Caddy answers `502` on Ledger's names; the certificates are issued as soon as
 their DNS records point here.
+
+Home Assistant (`../HomeAssistant`) runs `homeassistant` on `homeassistant_edge` with the alias
+`homeassistant-core`, port 8123, and publishes no ports. Its `http.trusted_proxies` covers Docker's
+default address pools, because the subnet of `homeassistant_edge` is whatever Docker picked when the
+network was created. Its ESPHome dashboard stays on the host network and is not proxied.
 
 ---
 
@@ -111,6 +117,7 @@ their DNS records point here.
 | `CLOCHE_DOMAIN` | required | Cloche's registered domain. **Must equal `DOMAIN` in `deploy/.env`** — Cloche builds its URLs and CORS origins from that one, and Caddy serves this one |
 | `LEDGER_DOMAIN` | required | Ledger's registered domain, `ledgercloud.bid`. Must equal the domain Ledger's own deploy is configured with |
 | `TRUSTGATE_DOMAIN` | required | The identity service's domain, `trustgate.com.ua`: served by `sites/trustgate.caddy` and used as the issuer alias. **Must equal `TRUSTGATE_DOMAIN` in `trustgate/.env`** and the issuer every product is configured with (Cloche: `AUTH_DOMAIN` in `deploy/.env`). A mismatch shows as a certificate for the wrong name and products that cannot reach the issuer |
+| `HOMEASSISTANT_DOMAIN` | required | Home Assistant's host name, `homeassistant.trustgate.com.ua` |
 
 `chmod 600 .env`. It holds no secrets today, but it is gitignored like every other `.env`.
 
