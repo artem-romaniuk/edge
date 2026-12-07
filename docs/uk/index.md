@@ -92,7 +92,6 @@ Caddy, тож виклик проходить той самий TLS і марш�
 | Cloche | `sites/cloche.caddy` | `cloche_edge` | `{$CLOCHE_DOMAIN}`, `app.`, `logs.` | `cloche-web`, `cloche-seq` |
 | TrustGate | `sites/trustgate.caddy` | `trustgate_edge` | `{$TRUSTGATE_DOMAIN}` | `trustgate-zitadel`, `trustgate-zitadel-login` |
 | Ledger | `sites/ledger.caddy` | `ledger_edge` | `{$LEDGER_DOMAIN}`, `app.` | `ledger-web` |
-| Home Assistant | `sites/homeassistant.caddy` | `homeassistant_edge` | `{$HOMEASSISTANT_DOMAIN}` | `homeassistant-core` |
 
 Ledger влаштований як Cloche, але без логів: один nginx-контейнер `web` віддає SPA з проксі `/api`
 на кожному імені хоста. Його compose-файл винен цьому проксі зовнішню мережу `ledger_edge`, яку його
@@ -100,11 +99,6 @@ Ledger влаштований як Cloche, але без логів: один ng
 аліасу — лише щоб розв'язувати `${TRUSTGATE_DOMAIN}` у Caddy: Ledger входить через TrustGate, у
 власній організації (див. [аліас issuer](#аліас-issuer)). Поки цей стек не запущено, Caddy
 відповідає `502` на іменах Ledger; сертифікати буде видано, щойно їхні DNS-записи вкажуть сюди.
-
-Home Assistant (`../HomeAssistant`) запускає `homeassistant` у `homeassistant_edge` з аліасом
-`homeassistant-core`, порт 8123, і не публікує портів. Його `http.trusted_proxies` охоплює типові
-пули адрес Docker, бо підмережа `homeassistant_edge` — та, яку Docker обрав під час створення мережі.
-Дашборд ESPHome лишається в мережі хоста й через проксі не відкривається.
 
 ---
 
@@ -116,7 +110,6 @@ Home Assistant (`../HomeAssistant`) запускає `homeassistant` у `homeass
 | `CLOCHE_DOMAIN` | обов'язкова | Зареєстрований домен Cloche. **Має дорівнювати `DOMAIN` у `deploy/.env`** — Cloche будує з того свої URL і CORS-origin, а Caddy обслуговує цей |
 | `LEDGER_DOMAIN` | обов'язкова | Зареєстрований домен Ledger, `ledgercloud.bid`. Має дорівнювати домену, з яким налаштовано деплой самого Ledger |
 | `TRUSTGATE_DOMAIN` | обов'язкова | Домен сервісу ідентичності, `trustgate.com.ua`: його обслуговує `sites/trustgate.caddy`, і він же — аліас issuer. **Має дорівнювати `TRUSTGATE_DOMAIN` у `trustgate/.env`** і issuer, з яким налаштовано кожен продукт (Cloche: `AUTH_DOMAIN` у `deploy/.env`). Розбіжність виглядає як сертифікат на хибне ім'я і продукти, що не дістаються issuer |
-| `HOMEASSISTANT_DOMAIN` | обов'язкова | Ім'я хоста Home Assistant, `homeassistant.trustgate.com.ua` |
 
 `chmod 600 .env`. Секретів у ньому поки немає, але він у gitignore, як і кожен інший `.env`.
 
