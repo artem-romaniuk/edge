@@ -2,7 +2,7 @@ name: edge
 
 services:
   caddy:
-    image: caddy:2-alpine
+    image: &image caddy:2-alpine
     restart: unless-stopped
     logging:
       driver: json-file
@@ -13,7 +13,7 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp"
-    environment:
+    environment: &environment
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in edge/.env}
       CLOCHE_DOMAIN: ${CLOCHE_DOMAIN:?set CLOCHE_DOMAIN in edge/.env}
       LEDGER_DOMAIN: ${LEDGER_DOMAIN:?set LEDGER_DOMAIN in edge/.env}
@@ -35,6 +35,16 @@ services:
           - ${TRUSTGATE_DOMAIN}
       trustgate:
       home:
+
+  validate:
+    image: *image
+    profiles: [tools]
+    network_mode: none
+    environment: *environment
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro
+    command: caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
 networks:
   cloche:

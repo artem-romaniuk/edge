@@ -184,18 +184,26 @@ Home — панель опалення з `../SmartHouse`: її `web` (FastAPI, 
 
 1. відмовляється працювати без `.env`;
 2. створює кожну зовнішню мережу з `docker-compose.yml`, якої не існує;
-3. `docker compose pull`, потім `docker compose up -d --remove-orphans`;
-4. `caddy validate`, потім `caddy reload`.
+3. `docker compose pull`;
+4. `docker compose run --rm validate`;
+5. `docker compose up -d --remove-orphans`, потім `caddy reload`.
+
+`validate` — другий сервіс у `docker-compose.yml`, у профілі `tools`, тож `up` його ніколи не
+запускає: щойно стягнутий образ, те саме оточення і ті самі `Caddyfile` і `sites/`, але без мережі й
+портів; він виконує `caddy validate`. Він іде **до** `up -d`, бо `up -d` перестворює Caddy щоразу,
+коли змінилися його оточення чи образ, а перестворений Caddy, що не може завантажити конфігурацію,
+перезапускається по колу й кладе з собою всі сайти на сервері. Перевірка всередині запущеного
+контейнера запізнилася б саме для найболючіших змін — нової змінної в `.env`, наприклад пароля там,
+де має бути хеш. Конфігурація, що не пройшла перевірку, зупиняє скрипт, і запущений Caddy далі
+обслуговує стару.
 
 Reload потрібен, бо `Caddyfile` і `sites/` — bind-монтування: compose не бачить зміни їхнього
 вмісту, тож `up -d` не чіпає запущений Caddy. Reload підміняє конфігурацію без рестарту й без
-розірваних з'єднань; конфігурація, що не пройшла валідацію, зупиняє скрипт до reload, і запущений
-Caddy далі обслуговує стару. Контейнер, який `up -d` щойно (пере)створив, читає файли на старті,
-тож перед оновленням образу перевірте конфігурацію.
+розірваних з'єднань.
 
 ```bash
 docker compose logs -f caddy                                                     # видача, поновлення, помилки
-docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+docker compose run --rm validate
 docker compose exec caddy caddy reload  --config /etc/caddy/Caddyfile
 ```
 
@@ -247,3 +255,4 @@ docker volume rm cloche_caddy_data cloche_caddy_config
 | `network cloche_edge declared as external, but could not be found` | Мережі ще немає. Її створює `./scripts/up.sh` або деплой-скрипт додатка |
 | `port is already allocated` на 80/443 | Порти тримає щось інше — зазвичай старий Caddy з `deploy/`; див. §8 |
 | API продукту не дістається `TRUSTGATE_DOMAIN` зсередини свого контейнера | На під'єднанні Caddy до мережі цього продукту немає аліасу `${TRUSTGATE_DOMAIN}`, або сервіс, що викликає, не в ній; див. [аліас issuer](#аліас-issuer) |
+| Caddy перезапускається по колу з `base64-decoding password: illegal base64 data` | У `HOME_WEB_PASS_HASH` сам пароль, а не його bcrypt-хеш. Захешуйте його `caddy hash-password` і запишіть результат в одинарних лапках; див. [`.env`](#4-env). `./scripts/up.sh` зупиняється на цьому, ще не зачепивши запущений Caddy |

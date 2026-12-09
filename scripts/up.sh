@@ -11,7 +11,7 @@ for network in $(docker compose config | awk '/^[^ ]/ { section = ($0 == "networ
 done
 
 docker compose pull
+docker compose run --rm validate || die "the configuration is invalid; the running Caddy was left alone"
 docker compose up -d --remove-orphans
-docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 docker compose ps

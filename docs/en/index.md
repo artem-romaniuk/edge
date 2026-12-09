@@ -186,18 +186,26 @@ alike:
 
 1. refuses to run without `.env`;
 2. creates every external network from `docker-compose.yml` that does not exist;
-3. `docker compose pull`, then `docker compose up -d --remove-orphans`;
-4. `caddy validate`, then `caddy reload`.
+3. `docker compose pull`;
+4. `docker compose run --rm validate`;
+5. `docker compose up -d --remove-orphans`, then `caddy reload`.
+
+`validate` is a second service in `docker-compose.yml`, under the `tools` profile so `up` never
+starts it: the pulled image, the same environment and the same `Caddyfile` and `sites/`, but no
+network and no ports, running `caddy validate`. It runs **before** `up -d` because `up -d` recreates
+Caddy whenever its environment or image changed, and a recreated Caddy that cannot load its
+configuration restarts in a loop and takes every site on the server down with it. Validating inside
+the running container would come too late for exactly the changes that hurt most: a new variable in
+`.env`, such as a password where a hash belongs. A configuration that fails stops the script, and the
+running Caddy keeps serving the old one.
 
 The reload is needed because `Caddyfile` and `sites/` are bind mounts: compose does not see their
 contents change, so `up -d` leaves a running Caddy alone. Reloading swaps the configuration without
-a restart or dropped connections; a configuration that fails validation stops the script before the
-reload, and a running Caddy keeps serving the old one. A container that `up -d` has just
-(re)created reads the files at start-up, so validate before an image update.
+a restart or dropped connections.
 
 ```bash
 docker compose logs -f caddy                                                     # issuance, renewal, errors
-docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+docker compose run --rm validate
 docker compose exec caddy caddy reload  --config /etc/caddy/Caddyfile
 ```
 
@@ -249,3 +257,4 @@ over — acceptable while Cloche is not launched.
 | `network cloche_edge declared as external, but could not be found` | The network does not exist yet. `./scripts/up.sh` or the application's deploy script creates it |
 | `port is already allocated` on 80/443 | Something else holds the ports — usually the old Caddy from `deploy/`; see §8 |
 | A product's API cannot reach `TRUSTGATE_DOMAIN` from inside its container | The `${TRUSTGATE_DOMAIN}` alias is missing on Caddy's attachment to that product's network, or the calling service is not on it; see [the issuer alias](#the-issuer-alias) |
+| Caddy restarts in a loop with `base64-decoding password: illegal base64 data` | `HOME_WEB_PASS_HASH` holds the password itself, not its bcrypt hash. Hash it with `caddy hash-password` and put the result in single quotes; see [`.env`](#4-env). `./scripts/up.sh` stops on this before it touches the running Caddy |

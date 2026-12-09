@@ -13,14 +13,14 @@ cp .env.example .env && chmod 600 .env   # ACME_EMAIL and each application's dom
 
 | File | What it is |
 |------|------------|
-| `docker-compose.yml` | The `caddy` service, its volumes and one external network per application |
+| `docker-compose.yml` | The `caddy` service, its volumes, one external network per application, and `validate` |
 | `Caddyfile` | The global block, the `(access_log)` snippet and `import sites/*.caddy` |
 | `sites/cloche.caddy` | Cloche's host names and routes |
 | `sites/ledger.caddy` | Ledger's host names (`ledgercloud.bid`, `app.`) and routes |
 | `sites/trustgate.caddy` | TrustGate's host name (`trustgate.com.ua`): the shared Zitadel and its Login UI |
 | `sites/home.caddy` | Home's host name (`home.trustgate.com.ua`): SmartHouse's heating panel behind basic auth |
 | `.env.example` | `ACME_EMAIL`, each application's domain (`*_DOMAIN`) and Home's basic-auth login |
-| `scripts/up.sh` | Creates missing networks, pulls, starts, validates and reloads Caddy |
+| `scripts/up.sh` | Creates missing networks, pulls, validates, then starts and reloads Caddy |
 
 ## What runs
 
