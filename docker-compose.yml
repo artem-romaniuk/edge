@@ -18,6 +18,9 @@ services:
       CLOCHE_DOMAIN: ${CLOCHE_DOMAIN:?set CLOCHE_DOMAIN in edge/.env}
       LEDGER_DOMAIN: ${LEDGER_DOMAIN:?set LEDGER_DOMAIN in edge/.env}
       TRUSTGATE_DOMAIN: ${TRUSTGATE_DOMAIN:?set TRUSTGATE_DOMAIN in edge/.env}
+      HOME_DOMAIN: ${HOME_DOMAIN:?set HOME_DOMAIN in edge/.env}
+      HOME_WEB_USER: ${HOME_WEB_USER:?set HOME_WEB_USER in edge/.env}
+      HOME_WEB_PASS_HASH: ${HOME_WEB_PASS_HASH:?set HOME_WEB_PASS_HASH in edge/.env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./sites:/etc/caddy/sites:ro
@@ -31,6 +34,7 @@ services:
         aliases:
           - ${TRUSTGATE_DOMAIN}
       trustgate:
+      home:
 
 networks:
   cloche:
@@ -42,6 +46,9 @@ networks:
   trustgate:
     external: true
     name: trustgate_edge
+  home:
+    external: true
+    name: home_edge
 
 volumes:
   caddy_data:

@@ -1,0 +1,7 @@
+{$HOME_DOMAIN} {
+	import access_log
+	basic_auth {
+		{$HOME_WEB_USER} {$HOME_WEB_PASS_HASH}
+	}
+	reverse_proxy home-web:8000
+}

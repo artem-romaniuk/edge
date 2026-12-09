@@ -18,7 +18,8 @@ cp .env.example .env && chmod 600 .env   # ACME_EMAIL and each application's dom
 | `sites/cloche.caddy` | Cloche's host names and routes |
 | `sites/ledger.caddy` | Ledger's host names (`ledgercloud.bid`, `app.`) and routes |
 | `sites/trustgate.caddy` | TrustGate's host name (`trustgate.com.ua`): the shared Zitadel and its Login UI |
-| `.env.example` | `ACME_EMAIL` and each application's domain (`*_DOMAIN`) |
+| `sites/home.caddy` | Home's host name (`home.trustgate.com.ua`): SmartHouse's heating panel behind basic auth |
+| `.env.example` | `ACME_EMAIL`, each application's domain (`*_DOMAIN`) and Home's basic-auth login |
 | `scripts/up.sh` | Creates missing networks, pulls, starts, validates and reloads Caddy |
 
 ## What runs
@@ -28,10 +29,10 @@ cp .env.example .env && chmod 600 .env   # ACME_EMAIL and each application's dom
                                   │
                            caddy (project edge) ── TLS (Let's Encrypt), HTTP→HTTPS
                                   │
-          ┌───────────────────────┼──────────────────────┐
-     cloche_edge            trustgate_edge             ledger_edge
-          │                       │                      │
- cloche-web · cloche-seq   trustgate-zitadel          ledger-web
+          ┌───────────────────────┼──────────────────────┬───────────────┐
+     cloche_edge            trustgate_edge             ledger_edge       home_edge
+          │                       │                      │               │
+ cloche-web · cloche-seq   trustgate-zitadel          ledger-web       home-web
                            trustgate-zitadel-login
 
  One external network per application. Cloche's api and billing, and Ledger's api, resolve
