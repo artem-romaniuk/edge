@@ -92,7 +92,6 @@ See [Onboarding a product §8](../../../trustgate/docs/en/products.md#8-the-edge
 | Cloche | `sites/cloche.caddy` | `cloche_edge` | `{$CLOCHE_DOMAIN}`, `app.`, `logs.` | `cloche-web`, `cloche-seq` |
 | TrustGate | `sites/trustgate.caddy` | `trustgate_edge` | `{$TRUSTGATE_DOMAIN}` | `trustgate-zitadel`, `trustgate-zitadel-login` |
 | Ledger | `sites/ledger.caddy` | `ledger_edge` | `{$LEDGER_DOMAIN}`, `app.` | `ledger-web` |
-| Home | `sites/home.caddy` | `home_edge` | `{$HOME_DOMAIN}` | `home-web` |
 
 Ledger is laid out like Cloche without logs: one nginx container, `web`, serves the SPA with its
 `/api` proxy on every host name. Its compose file owes this proxy the external network
@@ -101,14 +100,6 @@ Ledger is laid out like Cloche without logs: one nginx container, `web`, serves 
 signs in through TrustGate, in an organization of its own (see [the issuer alias](#the-issuer-alias)).
 Until that stack runs, Caddy answers `502` on Ledger's names; the certificates are issued as soon as
 their DNS records point here.
-
-Home is the heating panel from `../SmartHouse`: its `web` (FastAPI, port 8000) is on `home_edge`
-with the alias `home-web`. The panel has no sign-in of its own, so `sites/home.caddy` puts it behind
-`basic_auth` with `HOME_WEB_USER` and `HOME_WEB_PASS_HASH`. It is the one application that keeps a
-published port: its `mosquitto` listens on 8883 (MQTT over TLS) for the ESP32 boards, a protocol
-Caddy does not proxy. That listener uses the certificate Caddy issues for `HOME_DOMAIN`, copied out
-of this project's `caddy` by SmartHouse's `copy-certs.sh`; renaming or removing the site leaves the
-broker with a certificate that is never renewed.
 
 ---
 
@@ -120,11 +111,8 @@ broker with a certificate that is never renewed.
 | `CLOCHE_DOMAIN` | required | Cloche's registered domain. **Must equal `DOMAIN` in `deploy/.env`** — Cloche builds its URLs and CORS origins from that one, and Caddy serves this one |
 | `LEDGER_DOMAIN` | required | Ledger's registered domain, `ledgercloud.bid`. Must equal the domain Ledger's own deploy is configured with |
 | `TRUSTGATE_DOMAIN` | required | The identity service's domain, `trustgate.com.ua`: served by `sites/trustgate.caddy` and used as the issuer alias. **Must equal `TRUSTGATE_DOMAIN` in `trustgate/.env`** and the issuer every product is configured with (Cloche: `AUTH_DOMAIN` in `deploy/.env`). A mismatch shows as a certificate for the wrong name and products that cannot reach the issuer |
-| `HOME_DOMAIN` | required | Home's host name, `home.trustgate.com.ua`. **Must equal `DOMAIN` in `SmartHouse/.env`** — `copy-certs.sh` looks for the certificate under that name |
-| `HOME_WEB_USER` | required | The basic-auth login for Home |
-| `HOME_WEB_PASS_HASH` | required | Its bcrypt hash, from `docker run --rm caddy:2 caddy hash-password --plaintext '…'`. In single quotes: the hash contains `$` |
 
-`chmod 600 .env`. It holds Home's password hash, and it is gitignored like every other `.env`.
+`chmod 600 .env`. It is gitignored like every other `.env`.
 
 ---
 
@@ -257,4 +245,3 @@ over — acceptable while Cloche is not launched.
 | `network cloche_edge declared as external, but could not be found` | The network does not exist yet. `./scripts/up.sh` or the application's deploy script creates it |
 | `port is already allocated` on 80/443 | Something else holds the ports — usually the old Caddy from `deploy/`; see §8 |
 | A product's API cannot reach `TRUSTGATE_DOMAIN` from inside its container | The `${TRUSTGATE_DOMAIN}` alias is missing on Caddy's attachment to that product's network, or the calling service is not on it; see [the issuer alias](#the-issuer-alias) |
-| Caddy restarts in a loop with `base64-decoding password: illegal base64 data` | `HOME_WEB_PASS_HASH` holds the password itself, not its bcrypt hash. Hash it with `caddy hash-password` and put the result in single quotes; see [`.env`](#4-env). `./scripts/up.sh` stops on this before it touches the running Caddy |

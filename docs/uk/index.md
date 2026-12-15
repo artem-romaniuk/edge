@@ -92,7 +92,6 @@ Caddy, тож виклик проходить той самий TLS і марш�
 | Cloche | `sites/cloche.caddy` | `cloche_edge` | `{$CLOCHE_DOMAIN}`, `app.`, `logs.` | `cloche-web`, `cloche-seq` |
 | TrustGate | `sites/trustgate.caddy` | `trustgate_edge` | `{$TRUSTGATE_DOMAIN}` | `trustgate-zitadel`, `trustgate-zitadel-login` |
 | Ledger | `sites/ledger.caddy` | `ledger_edge` | `{$LEDGER_DOMAIN}`, `app.` | `ledger-web` |
-| Home | `sites/home.caddy` | `home_edge` | `{$HOME_DOMAIN}` | `home-web` |
 
 Ledger влаштований як Cloche, але без логів: один nginx-контейнер `web` віддає SPA з проксі `/api`
 на кожному імені хоста. Його compose-файл винен цьому проксі зовнішню мережу `ledger_edge`, яку його
@@ -100,14 +99,6 @@ Ledger влаштований як Cloche, але без логів: один ng
 аліасу — лише щоб розв'язувати `${TRUSTGATE_DOMAIN}` у Caddy: Ledger входить через TrustGate, у
 власній організації (див. [аліас issuer](#аліас-issuer)). Поки цей стек не запущено, Caddy
 відповідає `502` на іменах Ledger; сертифікати буде видано, щойно їхні DNS-записи вкажуть сюди.
-
-Home — панель опалення з `../SmartHouse`: її `web` (FastAPI, порт 8000) у `home_edge` з аліасом
-`home-web`. Власного входу панель не має, тож `sites/home.caddy` ставить її за `basic_auth` з
-`HOME_WEB_USER` і `HOME_WEB_PASS_HASH`. Це єдиний застосунок, що лишає опублікований порт: його
-`mosquitto` слухає 8883 (MQTT через TLS) для плат ESP32 — протокол, який Caddy не проксіює. Цей
-лістенер використовує сертифікат, що Caddy видає для `HOME_DOMAIN`; його копіює з `caddy` цього
-проєкту `copy-certs.sh` у SmartHouse. Якщо перейменувати чи прибрати сайт, брокер лишиться із
-сертифікатом, який ніхто не оновлює.
 
 ---
 
@@ -119,11 +110,8 @@ Home — панель опалення з `../SmartHouse`: її `web` (FastAPI, 
 | `CLOCHE_DOMAIN` | обов'язкова | Зареєстрований домен Cloche. **Має дорівнювати `DOMAIN` у `deploy/.env`** — Cloche будує з того свої URL і CORS-origin, а Caddy обслуговує цей |
 | `LEDGER_DOMAIN` | обов'язкова | Зареєстрований домен Ledger, `ledgercloud.bid`. Має дорівнювати домену, з яким налаштовано деплой самого Ledger |
 | `TRUSTGATE_DOMAIN` | обов'язкова | Домен сервісу ідентичності, `trustgate.com.ua`: його обслуговує `sites/trustgate.caddy`, і він же — аліас issuer. **Має дорівнювати `TRUSTGATE_DOMAIN` у `trustgate/.env`** і issuer, з яким налаштовано кожен продукт (Cloche: `AUTH_DOMAIN` у `deploy/.env`). Розбіжність виглядає як сертифікат на хибне ім'я і продукти, що не дістаються issuer |
-| `HOME_DOMAIN` | обов'язкова | Ім'я хоста Home, `home.trustgate.com.ua`. **Має дорівнювати `DOMAIN` у `SmartHouse/.env`** — `copy-certs.sh` шукає сертифікат під цим ім'ям |
-| `HOME_WEB_USER` | обов'язкова | Логін basic auth для Home |
-| `HOME_WEB_PASS_HASH` | обов'язкова | Його bcrypt-хеш: `docker run --rm caddy:2 caddy hash-password --plaintext '…'`. В одинарних лапках — у хеші є `$` |
 
-`chmod 600 .env`. У ньому хеш пароля Home, і він у gitignore, як і кожен інший `.env`.
+`chmod 600 .env`. Він у gitignore, як і кожен інший `.env`.
 
 ---
 
@@ -255,4 +243,3 @@ docker volume rm cloche_caddy_data cloche_caddy_config
 | `network cloche_edge declared as external, but could not be found` | Мережі ще немає. Її створює `./scripts/up.sh` або деплой-скрипт додатка |
 | `port is already allocated` на 80/443 | Порти тримає щось інше — зазвичай старий Caddy з `deploy/`; див. §8 |
 | API продукту не дістається `TRUSTGATE_DOMAIN` зсередини свого контейнера | На під'єднанні Caddy до мережі цього продукту немає аліасу `${TRUSTGATE_DOMAIN}`, або сервіс, що викликає, не в ній; див. [аліас issuer](#аліас-issuer) |
-| Caddy перезапускається по колу з `base64-decoding password: illegal base64 data` | У `HOME_WEB_PASS_HASH` сам пароль, а не його bcrypt-хеш. Захешуйте його `caddy hash-password` і запишіть результат в одинарних лапках; див. [`.env`](#4-env). `./scripts/up.sh` зупиняється на цьому, ще не зачепивши запущений Caddy |
