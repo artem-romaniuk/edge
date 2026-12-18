@@ -23,6 +23,8 @@ services:
       - ./sites:/etc/caddy/sites:ro
       - caddy_data:/data
       - caddy_config:/config
+    extra_hosts:
+      - host.docker.internal:host-gateway
     networks:
       cloche:
         aliases:
