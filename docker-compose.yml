@@ -18,6 +18,7 @@ services:
       CLOCHE_DOMAIN: ${CLOCHE_DOMAIN:?set CLOCHE_DOMAIN in edge/.env}
       LEDGER_DOMAIN: ${LEDGER_DOMAIN:?set LEDGER_DOMAIN in edge/.env}
       TRUSTGATE_DOMAIN: ${TRUSTGATE_DOMAIN:?set TRUSTGATE_DOMAIN in edge/.env}
+      HOME_DOMAIN: ${HOME_DOMAIN:?set HOME_DOMAIN in edge/.env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./sites:/etc/caddy/sites:ro
